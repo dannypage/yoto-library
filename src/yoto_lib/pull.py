@@ -19,7 +19,7 @@ from yoto_lib.config import WORKERS
 from yoto_lib.icons import ICON_CACHE_DIR, apply_icon_to_mka, download_icon
 from yoto_lib.mka import sanitize_filename as _sanitize_filename
 from yoto_lib.mka import wrap_in_mka
-from yoto_lib.playlist import write_jsonl
+from yoto_lib.playlist import _cover_hash, write_jsonl
 from yoto_lib.yoto.api import YotoAPI
 
 logger = logging.getLogger(__name__)
@@ -167,7 +167,10 @@ def pull_playlist(
     if cover_url:
         try:
             logger.debug("pull: downloading cover")
-            (folder / "cover.png").write_bytes(_download_file(cover_url))
+            cover_path = folder / "cover.png"
+            cover_path.write_bytes(_download_file(cover_url))
+            # Record the hash sync compares against, so the next sync doesn't re-upload the same cover.
+            (folder / ".yoto-cover-hash").write_text(_cover_hash(cover_path), encoding="utf-8")
             result.cover_downloaded = True
         except (OSError, httpx.HTTPError) as exc:
             result.errors.append(f"Failed to download cover: {exc}")

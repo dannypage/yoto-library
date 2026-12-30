@@ -208,6 +208,11 @@ class TestPullCover:
         assert (tmp_path / "cover.png").exists()
         assert (tmp_path / "cover.png").read_bytes() == b"\x89PNG cover data"
 
+        from yoto_lib.playlist import diff_playlists, load_playlist
+
+        diff = diff_playlists(load_playlist(tmp_path), {"tracks": [], "has_cover": True})
+        assert diff.cover_changed is False
+
     def test_cover_failure_records_error(self, tmp_path, mocker):
         """Cover download failure records error but doesn't stop pull."""
         (tmp_path / ".yoto-card-id").write_text("abc12")
