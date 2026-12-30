@@ -230,6 +230,14 @@ yoto add "Bedtime Songs" https://youtu.be/... --mp3                    # store M
 
 `--mp3` re-encodes, so it is only worth it if you want MP3s on disk (e.g. for `yoto export`); Yoto transcodes whatever it receives.
 
+### `yoto set-icon <icon.png> <track>...`
+
+Attach an image as the 16x16 icon of one or more tracks, replacing any existing icon; the next `sync` uploads it. Images that aren't 16x16 are scaled with nearest-neighbour, so draw pixel art at 16x16 or a multiple of it.
+
+```
+yoto set-icon hamster.png "Bedtime Songs/The Hamsterdance Song.mka"
+```
+
 ### `yoto export <playlist>`
 
 Export MKA tracks back to their original audio format. If a `source.patch` attachment exists, the export is byte-perfect via bspatch.

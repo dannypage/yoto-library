@@ -279,6 +279,72 @@ def handle_reset_icon(args: argparse.Namespace) -> None:
             _error(f"Error ({path.name}): {exc}")
 
 
+def add_set_icon_command(subparsers: argparse._SubParsersAction) -> None:
+    """Register the set-icon subcommand."""
+    from yoto_cli.main import _MkaCompleter
+
+    sub = subparsers.add_parser(
+        "set-icon",
+        help="attach an image file as the 16x16 icon of MKA tracks",
+        description=(
+            "Attach an image as the Yoto icon of one or more MKA tracks; the next `yoto sync` uploads it. "
+            "Images that are not 16x16 are scaled with nearest-neighbour (draw pixel art at 16x16 or a "
+            "multiple of it)."
+        ),
+    )
+    sub.add_argument("icon", type=Path, help="PNG (or any image Pillow reads)")
+    tracks_arg = sub.add_argument("tracks", nargs="+", type=Path, help="MKA track files")
+    tracks_arg.completer = _MkaCompleter()
+    sub.set_defaults(func=handle_set_icon)
+
+
+def icon_png_16(path: Path) -> bytes:
+    """Load an image and return it as a 16x16 RGBA PNG (nearest-neighbour scaled if needed)."""
+    from PIL import Image
+
+    with Image.open(path) as img:
+        icon = img.convert("RGBA")
+    if icon.size != (16, 16):
+        icon = icon.resize((16, 16), Image.Resampling.NEAREST)
+    buf = io.BytesIO()
+    icon.save(buf, format="PNG")
+    return buf.getvalue()
+
+
+def handle_set_icon(args: argparse.Namespace) -> None:
+    """Attach an image file as the icon of one or more MKA tracks."""
+    from yoto_cli.main import require_path
+    from yoto_cli.progress import error as _error
+    from yoto_cli.progress import success as _success
+    from yoto_lib.icons.macos import apply_icon_to_mka
+
+    require_path(args.icon)
+    track_paths: list[Path] = [p for p in args.tracks if p.suffix.lower() == ".mka"]
+    for p in track_paths:
+        require_path(p)
+    if not track_paths:
+        _error("No MKA tracks given")
+        raise SystemExit(1)
+
+    logger.debug("command: set-icon icon=%s tracks=%s", args.icon, track_paths)
+    try:
+        icon_bytes = icon_png_16(args.icon)
+    except OSError as exc:
+        _error(f"Could not read {args.icon}: {exc}")
+        raise SystemExit(1) from exc
+
+    failed = False
+    for path in track_paths:
+        try:
+            apply_icon_to_mka(path, icon_bytes)
+            _success(f"Set icon: {path.name}")
+        except (subprocess.CalledProcessError, OSError) as exc:
+            _error(f"Error ({path.name}): {exc}")
+            failed = True
+    if failed:
+        raise SystemExit(1)
+
+
 def add_copy_icon_command(subparsers: argparse._SubParsersAction) -> None:
     """Register the copy-icon subcommand."""
     from yoto_cli.main import _MkaCompleter, _MkaWithIconCompleter
