@@ -44,8 +44,31 @@ class TestAuthCommand:
         with patch("yoto_cli.commands.misc.run_browser_login") as mock_flow:
             from yoto_cli.commands.misc import handle_auth
 
-            handle_auth(argparse.Namespace())
+            handle_auth(argparse.Namespace(paste=False, no_browser=False))
         mock_flow.assert_called_once()
+
+    def test_auth_no_browser_does_not_open_browser(self):
+        with patch("yoto_cli.commands.misc.run_browser_login") as mock_flow:
+            from yoto_cli.commands.misc import handle_auth
+
+            handle_auth(argparse.Namespace(paste=False, no_browser=True))
+        assert mock_flow.call_args.kwargs["open_browser"] is False
+
+    def test_auth_paste_uses_paste_login(self):
+        with (
+            patch("yoto_cli.commands.misc.run_paste_login") as mock_paste,
+            patch("yoto_cli.commands.misc.run_browser_login") as mock_browser,
+        ):
+            from yoto_cli.commands.misc import handle_auth
+
+            handle_auth(argparse.Namespace(paste=True, no_browser=False))
+        mock_paste.assert_called_once()
+        mock_browser.assert_not_called()
+
+    def test_auth_paste_and_no_browser_are_exclusive(self):
+        parser = build_parser()
+        with pytest.raises(SystemExit):
+            parser.parse_args(["auth", "--paste", "--no-browser"])
 
     def test_auth_converts_auth_error_to_exit(self):
         from yoto_cli.commands.misc import handle_auth
@@ -54,7 +77,7 @@ class TestAuthCommand:
             patch("yoto_cli.commands.misc.run_browser_login", side_effect=AuthError("YOTO_CLIENT_ID is not set")),
             pytest.raises(SystemExit),
         ):
-            handle_auth(argparse.Namespace())
+            handle_auth(argparse.Namespace(paste=False, no_browser=False))
 
 
 # ── test_list_shows_cards ─────────────────────────────────────────────────────

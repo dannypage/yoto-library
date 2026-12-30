@@ -43,6 +43,8 @@ _DOTENV_VARS = (
     "TOGETHER_ORG_ID",
     "YOTO_CLIENT_ID",
     "YOTO_ICC_PROFILE",
+    "YOTO_TOKEN_STORE",
+    "YOTO_TOKEN_FILE",
 )
 _LOOPBACK_HOSTS = {"127.0.0.1", "localhost", "::1"}
 
@@ -51,6 +53,12 @@ _LOOPBACK_HOSTS = {"127.0.0.1", "localhost", "::1"}
 def _isolate_env(monkeypatch):
     for name in _DOTENV_VARS:
         monkeypatch.delenv(name, raising=False)
+
+
+@pytest.fixture(autouse=True)
+def _isolate_token_file(monkeypatch, tmp_path):
+    """Point the file token backend (the default off macOS) at a per-test path."""
+    monkeypatch.setenv("YOTO_TOKEN_FILE", str(tmp_path / "yoto-tokens" / "tokens.json"))
 
 
 @pytest.fixture(autouse=True)

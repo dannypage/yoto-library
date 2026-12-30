@@ -76,6 +76,10 @@ class TestTokenSet:
 
 
 class TestTokenStorage:
+    @pytest.fixture(autouse=True)
+    def _keyring_store(self, monkeypatch):
+        monkeypatch.setenv("YOTO_TOKEN_STORE", "keyring")
+
     def test_save_and_load_tokens(self, mocker):
         stored = {}
         mocker.patch("keyring.set_password", side_effect=lambda svc, acct, val: stored.update({(svc, acct): val}))
@@ -109,6 +113,159 @@ class TestTokenStorage:
 
         delete_tokens()
         mock_delete.assert_called_once()
+
+
+class TestFileTokenStorage:
+    def _tokens(self):
+        return TokenSet(access_token="tok", refresh_token="rt", token_type="Bearer", expires_at=1749000000.0)
+
+    def test_default_store_is_file_off_macos(self, monkeypatch):
+        from yoto_lib.yoto import auth
+
+        monkeypatch.setattr(auth.sys, "platform", "linux")
+        assert auth.token_store() == "file"
+        monkeypatch.setattr(auth.sys, "platform", "darwin")
+        assert auth.token_store() == "keyring"
+
+    def test_env_overrides_store(self, monkeypatch):
+        from yoto_lib.yoto import auth
+
+        monkeypatch.setattr(auth.sys, "platform", "darwin")
+        monkeypatch.setenv("YOTO_TOKEN_STORE", "FILE")
+        assert auth.token_store() == "file"
+
+    def test_bad_store_value_is_auth_error(self, monkeypatch):
+        from yoto_lib.yoto.auth import AuthError, token_store
+
+        monkeypatch.setenv("YOTO_TOKEN_STORE", "vault")
+        with pytest.raises(AuthError, match="YOTO_TOKEN_STORE"):
+            token_store()
+
+    def test_default_path_uses_xdg_config_home(self, monkeypatch, tmp_path):
+        from yoto_lib.yoto.auth import token_file_path
+
+        monkeypatch.delenv("YOTO_TOKEN_FILE")
+        monkeypatch.setenv("XDG_CONFIG_HOME", str(tmp_path / "cfg"))
+        assert token_file_path() == tmp_path / "cfg" / "yoto-library" / "tokens.json"
+
+    def test_round_trip_is_private_and_leaves_no_temp_files(self, monkeypatch):
+        from yoto_lib.yoto.auth import load_tokens, save_tokens, token_file_path
+
+        monkeypatch.setenv("YOTO_TOKEN_STORE", "file")
+        save_tokens(self._tokens())
+        path = token_file_path()
+        assert path.stat().st_mode & 0o777 == 0o600
+        assert [p.name for p in path.parent.iterdir()] == ["tokens.json"]
+        loaded = load_tokens()
+        assert loaded is not None
+        assert loaded.refresh_token == "rt"
+
+    def test_save_overwrites(self, monkeypatch):
+        from yoto_lib.yoto.auth import load_tokens, save_tokens
+
+        monkeypatch.setenv("YOTO_TOKEN_STORE", "file")
+        save_tokens(self._tokens())
+        newer = self._tokens()
+        newer.refresh_token = "rt2"
+        save_tokens(newer)
+        loaded = load_tokens()
+        assert loaded is not None
+        assert loaded.refresh_token == "rt2"
+
+    def test_missing_file_loads_none_and_delete_is_safe(self, monkeypatch):
+        from yoto_lib.yoto.auth import delete_tokens, load_tokens
+
+        monkeypatch.setenv("YOTO_TOKEN_STORE", "file")
+        assert load_tokens() is None
+        delete_tokens()
+
+    def test_delete_removes_file(self, monkeypatch):
+        from yoto_lib.yoto.auth import delete_tokens, save_tokens, token_file_path
+
+        monkeypatch.setenv("YOTO_TOKEN_STORE", "file")
+        save_tokens(self._tokens())
+        delete_tokens()
+        assert not token_file_path().exists()
+
+
+class TestShouldOpenBrowser:
+    @pytest.fixture(autouse=True)
+    def _clean(self, monkeypatch):
+        for name in ("SSH_CONNECTION", "SSH_TTY", "DISPLAY", "WAYLAND_DISPLAY"):
+            monkeypatch.delenv(name, raising=False)
+
+    def test_macos_opens(self, monkeypatch):
+        from yoto_lib.yoto import auth
+
+        monkeypatch.setattr(auth.sys, "platform", "darwin")
+        assert auth.should_open_browser() is True
+
+    def test_ssh_never_opens(self, monkeypatch):
+        from yoto_lib.yoto import auth
+
+        monkeypatch.setattr(auth.sys, "platform", "darwin")
+        monkeypatch.setenv("SSH_CONNECTION", "1.2.3.4 5 6.7.8.9 22")
+        assert auth.should_open_browser() is False
+
+    def test_linux_needs_a_display(self, monkeypatch):
+        from yoto_lib.yoto import auth
+
+        monkeypatch.setattr(auth.sys, "platform", "linux")
+        assert auth.should_open_browser() is False
+        monkeypatch.setenv("DISPLAY", ":0")
+        assert auth.should_open_browser() is True
+
+
+class TestPasteLogin:
+    def test_parse_redirect_full_url(self):
+        from yoto_lib.yoto.auth import parse_redirect
+
+        url = "http://127.0.0.1:8787/callback?code=abc&state=s1"
+        assert parse_redirect(f"  {url}\n", "s1") == "abc"
+
+    def test_parse_redirect_query_only(self):
+        from yoto_lib.yoto.auth import parse_redirect
+
+        assert parse_redirect("?code=abc&state=s1", "s1") == "abc"
+
+    def test_parse_redirect_rejects_wrong_state(self):
+        from yoto_lib.yoto.auth import AuthError, parse_redirect
+
+        with pytest.raises(AuthError, match="state"):
+            parse_redirect("http://127.0.0.1:8787/callback?code=abc&state=other", "s1")
+
+    def test_parse_redirect_reports_error(self):
+        from yoto_lib.yoto.auth import AuthError, parse_redirect
+
+        with pytest.raises(AuthError, match="denied"):
+            parse_redirect("http://127.0.0.1:8787/callback?error=access_denied&error_description=denied&state=s1", "s1")
+
+    def test_parse_redirect_needs_code(self):
+        from yoto_lib.yoto.auth import AuthError, parse_redirect
+
+        with pytest.raises(AuthError, match="authorization code"):
+            parse_redirect("http://127.0.0.1:8787/callback?state=s1", "s1")
+
+    def test_run_paste_login(self, mocker, monkeypatch):
+        from yoto_lib.yoto import auth
+
+        monkeypatch.setenv("YOTO_CLIENT_ID", "test-client-id")
+        start = mocker.patch.object(auth, "_start_callback_server")
+        saved = mocker.patch.object(auth, "save_tokens")
+        exchanged = TokenSet(access_token="at", refresh_token="rt", token_type="Bearer", expires_at=time.time() + 60)
+        exchange = mocker.patch.object(auth, "exchange_code", return_value=exchanged)
+        shown = []
+
+        def read_redirect():
+            state = parse_qs(urlparse(shown[0]).query)["state"][0]
+            return f"http://127.0.0.1:8787/callback?code=xyz&state={state}"
+
+        tokens = auth.run_paste_login(on_url=shown.append, read_redirect=read_redirect)
+
+        assert tokens is exchanged
+        start.assert_not_called()
+        assert exchange.call_args.args[:2] == ("test-client-id", "xyz")
+        saved.assert_called_once_with(exchanged)
 
 
 @pytest.fixture
@@ -279,7 +436,7 @@ class TestBrowserLogin:
         mocker.patch("webbrowser.open", side_effect=fake_open)
         shown = []
 
-        tokens = auth.run_browser_login(on_url=shown.append)
+        tokens = auth.run_browser_login(on_url=shown.append, open_browser=True)
 
         for t in threads:
             t.join()
@@ -370,6 +527,46 @@ class TestGetValidToken:
 
         token = get_valid_token(interactive=False)
         assert token.access_token == "at_new"
+
+    def test_uses_token_another_process_refreshed(self, mocker):
+        from yoto_lib.yoto.auth import get_valid_token
+
+        expiring = TokenSet(access_token="at_old", refresh_token="rt_old", token_type="Bearer", expires_at=0.0)
+        fresh = TokenSet(
+            access_token="at_other", refresh_token="rt_other", token_type="Bearer", expires_at=time.time() + 3600
+        )
+        mocker.patch("yoto_lib.yoto.auth.load_tokens", side_effect=[expiring, fresh])
+        refresh = mocker.patch("yoto_lib.yoto.auth.refresh_tokens")
+
+        token = get_valid_token(interactive=False)
+        assert token.access_token == "at_other"
+        refresh.assert_not_called()
+
+    def test_refresh_saves_rotated_token_to_file(self, mocker, monkeypatch):
+        from yoto_lib.yoto.auth import get_valid_token, load_tokens, save_tokens
+
+        monkeypatch.setenv("YOTO_TOKEN_STORE", "file")
+        save_tokens(TokenSet(access_token="at_old", refresh_token="rt_old", token_type="Bearer", expires_at=0.0))
+        refreshed = TokenSet(
+            access_token="at_new", refresh_token="rt_new", token_type="Bearer", expires_at=time.time() + 3600
+        )
+        mocker.patch("yoto_lib.yoto.auth.refresh_tokens", return_value=refreshed)
+
+        assert get_valid_token(interactive=False).access_token == "at_new"
+        stored = load_tokens()
+        assert stored is not None
+        assert stored.refresh_token == "rt_new"
+
+    def test_no_tty_never_starts_browser_login(self, mocker):
+        from yoto_lib.yoto.auth import AuthError, get_valid_token
+
+        mocker.patch("yoto_lib.yoto.auth.load_tokens", return_value=None)
+        mocker.patch("sys.stdin.isatty", return_value=False)
+        login = mocker.patch("yoto_lib.yoto.auth.run_browser_login")
+
+        with pytest.raises(AuthError, match="Not authenticated"):
+            get_valid_token(interactive=True)
+        login.assert_not_called()
 
     def test_raises_when_no_token_and_not_interactive(self, mocker):
         from yoto_lib.yoto.auth import AuthError, get_valid_token

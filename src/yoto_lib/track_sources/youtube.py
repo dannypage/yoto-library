@@ -14,6 +14,11 @@ if TYPE_CHECKING:
 
 logger = logging.getLogger(__name__)
 
+_YT_DLP_MISSING = (
+    "yt-dlp is required for YouTube downloads. Install with `brew install yt-dlp` on macOS, "
+    "or `uv tool install yt-dlp` on Linux."
+)
+
 _YOUTUBE_PATTERNS = [
     re.compile(r"https?://(www\.)?youtube\.com/watch"),
     re.compile(r"https?://youtu\.be/"),
@@ -23,7 +28,7 @@ _YOUTUBE_PATTERNS = [
 
 
 def _sanitize_filename(title: str) -> str:
-    """Minimal sanitization for macOS filenames: strip / and :, trim whitespace."""
+    """Minimal filename sanitization for macOS and Linux: strip / and :, trim whitespace."""
     return title.replace("/", "").replace(":", "").strip()
 
 
@@ -82,7 +87,7 @@ class YouTubeProvider:
                 text=True,
             )
         except FileNotFoundError as exc:
-            raise RuntimeError("yt-dlp is required for YouTube downloads. Install with: brew install yt-dlp") from exc
+            raise RuntimeError(_YT_DLP_MISSING) from exc
 
         if meta_result.returncode != 0:
             raise RuntimeError(f"yt-dlp metadata fetch failed: {meta_result.stderr}")
@@ -117,7 +122,7 @@ class YouTubeProvider:
                 text=True,
             )
         except FileNotFoundError as exc:
-            raise RuntimeError("yt-dlp is required for YouTube downloads. Install with: brew install yt-dlp") from exc
+            raise RuntimeError(_YT_DLP_MISSING) from exc
 
         assert proc.stderr is not None
         for line in proc.stderr:

@@ -4,7 +4,7 @@
 [![PyPI](https://img.shields.io/pypi/v/yoto-library?logo=pypi&logoColor=white)](https://pypi.org/project/yoto-library/)
 [![Python 3.11+](https://img.shields.io/badge/python-3.11+-3776AB?logo=python&logoColor=white)](https://www.python.org)
 [![License: MIT](https://img.shields.io/badge/license-MIT-green)](LICENSE)
-[![Platform: macOS](https://img.shields.io/badge/platform-macOS-lightgrey?logo=apple)](https://github.com)
+[![Platform: macOS | Linux](https://img.shields.io/badge/platform-macOS%20%7C%20Linux-lightgrey)](https://github.com)
 [![Built with Claude Code](https://img.shields.io/badge/Built%20with-Claude%20Code-6b48ff?logo=anthropic)](https://claude.ai/code)
 [![Conventional Commits](https://img.shields.io/badge/Conventional%20Commits-1.0.0-yellow?logo=conventionalcommits&logoColor=white)](https://conventionalcommits.org)
 [![Gitmoji](https://img.shields.io/badge/gitmoji-%20😜%20😍-FFDD67)](https://gitmoji.dev)
@@ -40,6 +40,15 @@ On macOS with Homebrew:
 ```
 brew install ffmpeg mkvtoolnix yt-dlp
 ```
+
+On Debian, Ubuntu or Raspberry Pi OS:
+
+```
+sudo apt install ffmpeg mkvtoolnix
+uv tool install yt-dlp        # apt's yt-dlp is usually too old for YouTube
+```
+
+The AI features (icons, covers, descriptions, title cleanup) are optional. Without their keys or the `claude` CLI, sync still uploads audio and updates the card.
 
 ## Installation
 
@@ -79,7 +88,14 @@ YOTO_CLIENT_ID=your-client-id
 yoto auth
 ```
 
-Opens your browser to sign in to Yoto. After you approve, the browser returns to a temporary local server on port 8787 and your tokens are saved to macOS Keychain.
+Opens your browser to sign in to Yoto. After you approve, the browser returns to a temporary local server on port 8787 and your tokens are saved: to the macOS Keychain on macOS, and to `~/.config/yoto-library/tokens.json` (mode 0600) on Linux.
+
+**On a headless machine (e.g. a Raspberry Pi over SSH)**, either:
+
+- `yoto auth --paste`: open the printed URL on any computer, sign in, then copy the `http://127.0.0.1:8787/callback?code=…` address the browser fails to load and paste it back; or
+- `ssh -L 8787:127.0.0.1:8787 pi` from your computer, run `yoto auth` on the Pi, and open the printed URL locally.
+
+Refresh tokens are single-use. Keep one sign-in per machine (don't copy tokens between machines), and let concurrent runs share the lock the CLI takes while refreshing.
 
 **Pull an existing playlist:**
 
@@ -140,7 +156,13 @@ Bedtime Songs/
 
 ### `yoto auth`
 
-Sign in to Yoto in the browser (OAuth PKCE with a loopback redirect to `http://127.0.0.1:8787/callback`). Requires `YOTO_CLIENT_ID` — see [Quick start](#quick-start). Tokens are stored in macOS Keychain.
+Sign in to Yoto in the browser (OAuth PKCE with a loopback redirect to `http://127.0.0.1:8787/callback`). Requires `YOTO_CLIENT_ID` — see [Quick start](#quick-start). Tokens are stored in the macOS Keychain on macOS and in `~/.config/yoto-library/tokens.json` elsewhere; set `YOTO_TOKEN_STORE=keyring|file` or `YOTO_TOKEN_FILE=<path>` to override.
+
+```
+yoto auth                     # open the browser (prints the URL over SSH)
+yoto auth --no-browser        # print the URL only
+yoto auth --paste             # no callback server: paste the redirect address back
+```
 
 ### `yoto sync [path]`
 

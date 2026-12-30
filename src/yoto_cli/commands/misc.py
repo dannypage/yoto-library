@@ -16,27 +16,71 @@ import httpx
 from yoto_lib.config import WORKERS
 from yoto_lib.playlist import write_jsonl
 from yoto_lib.yoto.api import YotoAPI
-from yoto_lib.yoto.auth import AuthError, run_browser_login
+from yoto_lib.yoto.auth import AuthError, run_browser_login, run_paste_login, should_open_browser
 
 logger = logging.getLogger(__name__)
 
 
 def add_auth_command(subparsers: argparse._SubParsersAction) -> None:
-    sub = subparsers.add_parser("auth", help="sign in to Yoto in the browser (needs YOTO_CLIENT_ID)")
+    sub = subparsers.add_parser(
+        "auth",
+        help="sign in to Yoto in the browser (needs YOTO_CLIENT_ID)",
+        description=(
+            "Sign in to Yoto. On a machine with no browser (a Raspberry Pi over SSH), either use --paste, "
+            "or run `ssh -L 8787:127.0.0.1:8787 <host>` and open the printed URL on your own computer."
+        ),
+    )
+    mode = sub.add_mutually_exclusive_group()
+    mode.add_argument(
+        "--no-browser",
+        action="store_true",
+        help="print the sign-in URL instead of opening a browser (default over SSH or with no display)",
+    )
+    mode.add_argument(
+        "--paste",
+        action="store_true",
+        help="no callback server: open the URL anywhere, then paste back the address the browser fails to load",
+    )
     sub.set_defaults(func=handle_auth)
 
 
 def handle_auth(args: argparse.Namespace) -> None:
-    logger.debug("command: auth")
+    logger.debug("command: auth paste=%s no_browser=%s", args.paste, args.no_browser)
+    from rich.prompt import Prompt
+
     from yoto_cli.progress import _console, error, success
 
+    open_browser = should_open_browser() and not args.no_browser
+
     def show_url(url: str) -> None:
-        _console.print("Opening your browser to sign in to Yoto. If it does not open, visit:")
+        if open_browser:
+            _console.print("Opening your browser to sign in to Yoto. If it does not open, visit:")
+        else:
+            _console.print("Open this URL in a browser to sign in to Yoto:")
         _console.print(url, soft_wrap=True, markup=False, highlight=False)
+        if not open_browser:
+            _console.print(
+                "[dim]Over SSH, the redirect to 127.0.0.1:8787 only reaches this machine through a tunnel "
+                "(ssh -L 8787:127.0.0.1:8787 …). Without one, rerun with --paste.[/dim]"
+            )
         _console.print("Waiting for sign-in…")
 
+    def show_paste_url(url: str) -> None:
+        _console.print("Open this URL in a browser on any computer and sign in to Yoto:")
+        _console.print(url, soft_wrap=True, markup=False, highlight=False)
+        _console.print(
+            "After you approve, the browser tries to load http://127.0.0.1:8787/callback?code=… and fails. "
+            "Copy that whole address from the address bar."
+        )
+
+    def read_redirect() -> str:
+        return Prompt.ask("Paste the address here", console=_console)
+
     try:
-        run_browser_login(on_url=show_url)
+        if args.paste:
+            run_paste_login(on_url=show_paste_url, read_redirect=read_redirect)
+        else:
+            run_browser_login(on_url=show_url, open_browser=open_browser)
     except AuthError as exc:
         error(str(exc))
         raise SystemExit(1) from exc

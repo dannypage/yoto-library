@@ -25,7 +25,7 @@ validation/            # standalone validation scripts
 
 **playlist.jsonl** — bare JSON strings, one per line. Forward-compatible with objects (a future version may mix strings and objects for per-track overrides). Do not change this format.
 
-**Authentication** — OAuth PKCE browser login with a loopback redirect to `http://127.0.0.1:8787/callback` (`auth.py`). Each user registers their own Yoto developer app and sets `YOTO_CLIENT_ID`; never hardcode a client ID, and do not reintroduce the device code flow (Yoto deprecated it). Request every scope by name (`SCOPES` in `auth.py`) — Yoto's tokens do not expand scopes that the dashboard marks "included automatically", and `GET /content/{id}` needs `family:library:view` as well as `user:content:view`. Tokens live in the macOS Keychain via the `keyring` package. No config files for auth. Token refresh is automatic.
+**Authentication** — OAuth PKCE browser login with a loopback redirect to `http://127.0.0.1:8787/callback` (`auth.py`). Each user registers their own Yoto developer app and sets `YOTO_CLIENT_ID`; never hardcode a client ID, and do not reintroduce the device code flow (Yoto deprecated it). Request every scope by name (`SCOPES` in `auth.py`) — Yoto's tokens do not expand scopes that the dashboard marks "included automatically", and `GET /content/{id}` needs `family:library:view` as well as `user:content:view`. Tokens live in the macOS Keychain via the `keyring` package on macOS, and in a 0600 JSON file (`$XDG_CONFIG_HOME/yoto-library/tokens.json`) elsewhere; `YOTO_TOKEN_STORE` and `YOTO_TOKEN_FILE` override. Token refresh is automatic and holds an `fcntl` lock beside the token file, because refresh tokens are single-use. Headless sign-in: `yoto auth --paste` or an SSH tunnel to port 8787.
 
 **CLI framework** — argparse + argcomplete. Parser is built in `src/yoto_cli/main.py`, commands live in `src/yoto_cli/commands/`.
 
@@ -66,7 +66,7 @@ Never use `print()` directly.
 ## Architecture rules
 
 - **Library/CLI separation** — `yoto_lib` must be importable without CLI framework dependencies. No CLI framework imports in library code. The library is designed to be called by other tools (e.g., a Quick Look plugin).
-- **No global config file** — env vars for API keys, Keychain for auth. This is a deliberate choice, not an oversight. **Exception: `~/.yoto/lyrics/*.json` are per-source scraping configs (not a central config file — each is self-contained).**
+- **No global config file** — env vars for API keys, Keychain (macOS) or a token file (Linux) for auth. This is a deliberate choice, not an oversight. **Exception: `~/.yoto/lyrics/*.json` are per-source scraping configs (not a central config file — each is self-contained).**
 - **Sync is one-directional** — `sync` is always local→remote (local wins). `pull` is always remote→local (remote wins). There is no conflict resolution, and none should be added.
 - **One chapter per track** — each track maps to one Yoto chapter, giving the user dial control per song on the physical player. Do not collapse tracks into shared chapters.
 - **Cover art dimensions** — 638x1011 pixels (portrait). Print-ready at 300dpi for 54x86mm physical cards.

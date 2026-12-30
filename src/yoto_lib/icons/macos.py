@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import io
 import subprocess
+import sys
 import tempfile
 from pathlib import Path
 
@@ -13,6 +14,9 @@ from yoto_lib import mka
 from yoto_lib.icons.image import build_icns
 
 # ── macOS icon setter ────────────────────────────────────────────────────────
+
+# Finder icons are cosmetic; on Linux there is no osascript, so these helpers do nothing.
+IS_MACOS = sys.platform == "darwin"
 
 _OSASCRIPT_TEMPLATE = """\
 use framework "AppKit"
@@ -39,7 +43,9 @@ def _run_osascript(script: str) -> None:
 
 
 def set_macos_file_icon(file_path: Path, icon_16: Image.Image) -> None:
-    """Set the macOS Finder icon for file_path using an ICNS built from icon_16."""
+    """Set the macOS Finder icon for file_path using an ICNS built from icon_16 (no-op off macOS)."""
+    if not IS_MACOS:
+        return
     icns_data = build_icns(icon_16)
 
     with tempfile.NamedTemporaryFile(suffix=".icns", delete=False) as tmp:
@@ -58,7 +64,9 @@ def set_macos_file_icon(file_path: Path, icon_16: Image.Image) -> None:
 
 
 def clear_macos_file_icon(file_path: Path) -> None:
-    """Remove the custom Finder icon from a file."""
+    """Remove the custom Finder icon from a file (no-op off macOS)."""
+    if not IS_MACOS:
+        return
     abs_file = str(Path(file_path).resolve()).replace("\\", "\\\\").replace('"', '\\"')
     script = (
         f'use framework "AppKit"\n'
