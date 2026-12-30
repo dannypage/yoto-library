@@ -32,7 +32,6 @@ def add_sync_command(subparsers: argparse._SubParsersAction) -> None:
     sub.add_argument("--force-cover", action="store_true", help="re-upload cover art even if unchanged")
     sub.add_argument(
         "--print",
-        "--no-print",
         dest="print_cover_flag",
         action=argparse.BooleanOptionalAction,
         default=None,
