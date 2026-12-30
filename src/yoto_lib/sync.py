@@ -17,7 +17,7 @@ import httpx
 
 from yoto_lib.config import WORKERS
 from yoto_lib.covers.cover import generate_cover_if_missing
-from yoto_lib.description import generate_description
+from yoto_lib.description import auto_description_enabled, generate_description
 from yoto_lib.icons import resolve_icons
 from yoto_lib.playlist import (
     AUDIO_EXTENSIONS,
@@ -214,8 +214,9 @@ def sync_playlist(
 
     _log = log or (lambda msg: None)
 
-    # 4b. Generate description if missing
-    generate_description(playlist, log=_log)
+    # 4b. Generate description if missing (unless YOTO_AUTO_DESCRIPTION=0)
+    if auto_description_enabled():
+        generate_description(playlist, log=_log)
     # Reload description after potential generation
     if playlist.description is None and playlist.description_path.exists():
         playlist.description = playlist.description_path.read_text(encoding="utf-8")

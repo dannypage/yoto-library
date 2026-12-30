@@ -5,6 +5,8 @@ from __future__ import annotations
 from pathlib import Path
 from unittest.mock import MagicMock, patch
 
+import pytest
+
 from yoto_lib.sync import SyncResult, _has_audio_files, _parse_remote_state, sync_path, sync_playlist
 
 
@@ -69,6 +71,32 @@ class TestSyncPlaylist:
         assert result.tracks_uploaded == 1
         assert not result.cover_uploaded
         assert any("OPENAI_API_KEY" in line for line in logged)
+
+    @pytest.mark.parametrize(("setting", "called"), [(None, True), ("1", True), ("0", False), ("off", False)])
+    def test_auto_description_setting(self, tmp_path, monkeypatch, setting, called):
+        """YOTO_AUTO_DESCRIPTION=0 stops sync writing a description."""
+        if setting is None:
+            monkeypatch.delenv("YOTO_AUTO_DESCRIPTION", raising=False)
+        else:
+            monkeypatch.setenv("YOTO_AUTO_DESCRIPTION", setting)
+        folder = _make_audio_folder(tmp_path, ["track01.mp3"])
+
+        mock_api = MagicMock()
+        mock_api.upload_and_transcode.return_value = {"transcodedSha256": "abc123"}
+        mock_api.create_or_update_content.return_value = {"cardId": "NEW-003"}
+
+        with (
+            patch("yoto_lib.sync.YotoAPI", return_value=mock_api),
+            patch("yoto_lib.sync.generate_cover_if_missing"),
+            patch("yoto_lib.sync.resolve_icons", return_value={}),
+            patch("yoto_lib.sync.generate_description") as gen,
+        ):
+            sync_playlist(folder)
+
+        assert gen.called is called
+        schema = mock_api.create_or_update_content.call_args.args[0]
+        if not called:
+            assert "description" not in schema.get("metadata", {})
 
     # ── test_sync_existing_playlist_no_changes ────────────────────────────────
 

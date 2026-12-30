@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import logging
+import os
 import subprocess
 from pathlib import Path
 from typing import TYPE_CHECKING
@@ -19,6 +20,14 @@ if TYPE_CHECKING:
     from collections.abc import Callable
 
     from yoto_lib.playlist import Playlist
+
+
+AUTO_DESCRIPTION_ENV = "YOTO_AUTO_DESCRIPTION"
+
+
+def auto_description_enabled() -> bool:
+    """False when YOTO_AUTO_DESCRIPTION is 0/false/no/off: sync then never writes a description."""
+    return os.environ.get(AUTO_DESCRIPTION_ENV, "").strip().lower() not in ("0", "false", "no", "off")
 
 
 @check_status_on_error(ClaudeProvider)
