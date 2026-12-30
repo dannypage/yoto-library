@@ -132,6 +132,45 @@ class TestAddUrls:
         assert read_jsonl(folder / "playlist.jsonl") == ["Tune.mka"]
 
 
+class TestTitle:
+    def test_title_renames_track_and_tag(self, tmp_path, pipeline):
+        folder = tmp_path / "Bedtime Songs"
+        provider = _provider(tmp_path, {URL_A: 'Hampton the Hamster "The Hamsterdance Song"'})
+
+        with (
+            patch("yoto_lib.track_sources._get_providers", return_value=[provider]),
+            patch("yoto_lib.track_sources.read_tags", return_value={"title": "old", "source_url": URL_A}),
+        ):
+            created = add_urls(folder, [URL_A], title="The Hamsterdance Song")
+
+        assert [p.name for p in created] == ["The Hamsterdance Song.mka"]
+        assert (folder / "The Hamsterdance Song.mka").exists()
+        assert read_jsonl(folder / "playlist.jsonl") == ["The Hamsterdance Song.mka"]
+        assert pipeline.call_args.args[1] == {"title": "The Hamsterdance Song", "source_url": URL_A}
+
+    def test_title_needs_one_url(self, tmp_path, pipeline):
+        with pytest.raises(ValueError, match="single URL"):
+            add_urls(tmp_path / "Bedtime Songs", [URL_A, URL_B], title="x")
+
+    def test_retitle_updates_existing_jsonl_entry(self, tmp_path):
+        from yoto_lib.track_sources import retitle_track
+
+        folder = tmp_path / "Bedtime Songs"
+        folder.mkdir()
+        (folder / "old name.mka").write_bytes(b"mka")
+        write_jsonl(folder / "playlist.jsonl", ["Recording 1.mka", "old name.mka"])
+
+        with (
+            patch("yoto_lib.track_sources.read_tags", return_value={}),
+            patch("yoto_lib.track_sources.write_tags") as tags,
+        ):
+            new = retitle_track(folder / "old name.mka", "New: Name")
+
+        assert new.name == "New- Name.mka"
+        assert read_jsonl(folder / "playlist.jsonl") == ["Recording 1.mka", "New- Name.mka"]
+        assert tags.call_args.args[1] == {"title": "New: Name"}
+
+
 class TestYouTubeAudioFormat:
     def _run(self, tmp_path, audio_format):
         commands = []
@@ -165,7 +204,7 @@ class TestYouTubeAudioFormat:
 
 class TestAddCommand:
     def _args(self, folder, urls, **overrides):
-        values = {"path": folder, "urls": urls, "no_trim": False, "mp3": False, "sync": False}
+        values = {"path": folder, "urls": urls, "no_trim": False, "mp3": False, "sync": False, "title": None}
         values.update(overrides)
         return argparse.Namespace(**values)
 

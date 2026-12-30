@@ -132,6 +132,10 @@ def add_add_command(subparsers: argparse._SubParsersAction) -> None:
         action="store_true",
         help="convert to MP3 before wrapping (default keeps YouTube's original Opus/AAC, which Yoto transcodes anyway)",
     )
+    sub.add_argument(
+        "--title",
+        help="track title (and filename) to use instead of the cleaned-up video title; one URL only",
+    )
     sub.add_argument("--sync", action="store_true", help="run `yoto sync` on the playlist afterwards")
     sub.set_defaults(func=handle_add)
 
@@ -149,6 +153,10 @@ def handle_add(args: argparse.Namespace) -> None:
     if bad:
         _error(f"Not a supported (YouTube) URL: {', '.join(bad)}")
         raise SystemExit(1)
+    title = getattr(args, "title", None)
+    if title is not None and len(args.urls) != 1:
+        _error("--title needs exactly one URL")
+        raise SystemExit(1)
 
     created = _with_download_progress(
         folder.name,
@@ -158,6 +166,7 @@ def handle_add(args: argparse.Namespace) -> None:
             args.urls,
             trim=not args.no_trim,
             audio_format="mp3" if args.mp3 else None,
+            title=title,
             **callbacks,
         ),
     )

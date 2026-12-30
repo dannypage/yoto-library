@@ -226,6 +226,7 @@ Download YouTube videos' audio straight into a playlist: yt-dlp, silence trim, M
 yoto add "Bedtime Songs" https://www.youtube.com/watch?v=...           # add one track
 yoto add "Bedtime Songs" https://youtu.be/... https://youtu.be/... --sync   # add two, then sync the card
 yoto add "Bedtime Songs" https://youtu.be/... --mp3                    # store MP3 instead of the original Opus/AAC
+yoto add "Bedtime Songs" https://youtu.be/... --title "Twinkle Twinkle" # name the track yourself
 ```
 
 `--mp3` re-encodes, so it is only worth it if you want MP3s on disk (e.g. for `yoto export`); Yoto transcodes whatever it receives.

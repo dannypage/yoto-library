@@ -13,7 +13,7 @@ if TYPE_CHECKING:
     from pathlib import Path
 
 from yoto_lib.config import WORKERS
-from yoto_lib.mka import wrap_in_mka, write_tags
+from yoto_lib.mka import read_tags, sanitize_filename, wrap_in_mka, write_tags
 from yoto_lib.providers.claude_provider import ClaudeProvider
 from yoto_lib.track_sources._trim import trim_audio
 
@@ -236,11 +236,33 @@ def unsupported_urls(urls: list[str]) -> list[str]:
     return [url for url in urls if not any(p.can_handle(url) for p in providers)]
 
 
+def retitle_track(mka_path: Path, title: str) -> Path:
+    """Give a track a new title: rename the file (Yoto chapter titles come from the filename),
+    update its TITLE tag, and replace the old name in playlist.jsonl. Returns the new path."""
+    from yoto_lib.playlist import read_jsonl, write_jsonl
+
+    stem = sanitize_filename(title)
+    if not stem:
+        raise ValueError("title is empty")
+    new_path = mka_path if mka_path.stem == stem else _unique_path(mka_path.parent, stem, ".mka")
+    tags = read_tags(mka_path)
+    tags["title"] = title
+    write_tags(mka_path, tags)
+    if new_path != mka_path:
+        mka_path.rename(new_path)
+        jsonl_path = mka_path.parent / "playlist.jsonl"
+        if jsonl_path.exists():
+            write_jsonl(jsonl_path, [new_path.name if n == mka_path.name else n for n in read_jsonl(jsonl_path)])
+    logger.debug("retitle_track: %s -> %s", mka_path.name, new_path.name)
+    return new_path
+
+
 def add_urls(
     playlist_dir: Path,
     urls: list[str],
     trim: bool = True,
     audio_format: str | None = None,
+    title: str | None = None,
     on_track_done: Callable[[str], None] | None = None,
     on_track_start: Callable[[str], None] | None = None,
     on_download_progress: Callable[[str, float, int, int | None, str], None] | None = None,
@@ -252,6 +274,8 @@ def add_urls(
     `yoto sync` or `yoto download` retries it. New tracks go to the end of
     playlist.jsonl in the order given. Returns the created .mka paths.
 
+    `title` (one URL only) names the track instead of the cleaned-up video title.
+
     Raises ValueError, before writing anything, if no provider handles a URL.
     """
     from yoto_lib.playlist import read_jsonl, write_jsonl
@@ -259,6 +283,8 @@ def add_urls(
     bad = unsupported_urls(urls)
     if bad:
         raise ValueError(f"No source provider for: {', '.join(bad)}")
+    if title is not None and len(urls) != 1:
+        raise ValueError("a title can only be given for a single URL")
 
     playlist_dir.mkdir(parents=True, exist_ok=True)
     weblocs: list[Path] = []
@@ -276,6 +302,9 @@ def add_urls(
         webloc_files=weblocs,
         audio_format=audio_format,
     )
+
+    if title is not None and created:
+        created = [retitle_track(created[0], title)]
 
     jsonl_path = playlist_dir / "playlist.jsonl"
     listed = read_jsonl(jsonl_path) if jsonl_path.exists() else []
