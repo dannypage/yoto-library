@@ -100,10 +100,10 @@ Refresh tokens are single-use. Keep one sign-in per machine (don't copy tokens b
 **Pull an existing playlist:**
 
 ```
-yoto pull abc12
+mkdir "Bedtime Songs" && cd "Bedtime Songs" && yoto pull abc12
 ```
 
-Downloads the playlist with card ID `abc12` into a local folder.
+Downloads the playlist with card ID `abc12` into the current folder (it does not create one; `yoto pull --all` makes a folder per card).
 
 **Create a new playlist:**
 
@@ -181,11 +181,13 @@ yoto sync --no-print          # skip print prompt
 
 Pull remote playlist state to a local folder. Downloads audio, wraps in MKA, sets icons.
 
+Tracks in the folder that are no longer on the card (removed in the Yoto app or dashboard) move into a `bench/` subfolder instead of being deleted. Sync ignores `bench/`, so they stay off the card; move one back up to the playlist folder and sync to restore it.
+
 ```
-yoto pull abc12               # pull by card ID into a new folder
+yoto pull abc12               # pull by card ID into the current folder
 yoto pull "Bedtime Songs"     # update an existing linked folder from remote
 yoto pull --all               # pull all playlists into subdirectories of cwd
-yoto pull --dry-run           # preview changes
+yoto pull --dry-run           # preview changes (lists tracks that would go to bench/)
 ```
 
 ### `yoto status [path]`

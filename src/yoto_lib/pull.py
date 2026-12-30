@@ -8,7 +8,7 @@ import subprocess
 from concurrent.futures import ThreadPoolExecutor, as_completed
 from dataclasses import dataclass, field
 from pathlib import Path
-from typing import TYPE_CHECKING
+from typing import TYPE_CHECKING, Any
 
 if TYPE_CHECKING:
     from collections.abc import Callable
@@ -24,6 +24,10 @@ from yoto_lib.yoto.api import YotoAPI
 
 logger = logging.getLogger(__name__)
 
+# Tracks that are in the folder but no longer on the card go here on pull, instead of being
+# deleted. Sync only looks at the folder's top level, so benched tracks stay off the card.
+BENCH_DIR = "bench"
+
 
 @dataclass
 class PullResult:
@@ -33,6 +37,7 @@ class PullResult:
     cover_downloaded: bool = False
     dry_run: bool = False
     errors: list[str] = field(default_factory=list)
+    benched: list[str] = field(default_factory=list)  # moved (or, on a dry run, would move) to bench/
 
 
 def _download_file(
@@ -121,6 +126,42 @@ def _process_track(
     return track_ok, icon_ok, error
 
 
+def _remote_track_filenames(remote: dict[str, Any]) -> list[str]:
+    """Local filenames for every track on the card, named the way pull names them."""
+    names: list[str] = []
+    for chapter in remote.get("content", {}).get("chapters", []):
+        for track in chapter.get("tracks", []):
+            title = track.get("title") or chapter.get("title") or chapter.get("key") or "track"
+            names.append(f"{_sanitize_filename(title)}.mka")
+    return names
+
+
+def bench_unlisted_tracks(folder: Path, keep: set[str], dry_run: bool = False) -> list[str]:
+    """Move audio files in `folder` whose names aren't in `keep` into `folder/bench/`.
+
+    Returns the original filenames. Nothing is deleted: a name that already exists on the
+    bench gets a numbered suffix. With `dry_run`, only reports what would move.
+    """
+    from yoto_lib.playlist import scan_audio_files
+
+    if not folder.is_dir():
+        return []
+    stray = [p for p in scan_audio_files(folder) if p.name not in keep]
+    if dry_run or not stray:
+        return [p.name for p in stray]
+    bench = folder / BENCH_DIR
+    bench.mkdir(exist_ok=True)
+    for path in stray:
+        dest = bench / path.name
+        n = 2
+        while dest.exists():
+            dest = bench / f"{path.stem} {n}{path.suffix}"
+            n += 1
+        path.rename(dest)
+        logger.debug("pull: benched %s -> %s", path.name, dest.relative_to(folder))
+    return [p.name for p in stray]
+
+
 def pull_playlist(
     folder: Path,
     card_id: str | None = None,
@@ -150,8 +191,11 @@ def pull_playlist(
     api = YotoAPI()
     remote = api.get_content(card_id, playable=True)
 
+    remote_names = _remote_track_filenames(remote)
+
     if dry_run:
         logger.debug("pull: dry run, returning early")
+        result.benched = bench_unlisted_tracks(folder, set(remote_names), dry_run=True)
         return result
 
     folder.mkdir(parents=True, exist_ok=True)
@@ -239,7 +283,11 @@ def pull_playlist(
 
     # Write playlist.jsonl in original chapter order
     track_filenames = [job.filename for job in jobs]
-    if track_filenames:
+    if track_filenames or not remote_names:
         write_jsonl(folder / "playlist.jsonl", track_filenames)
+
+    # Tracks removed from the card (e.g. in the Yoto app) would come back on the next sync
+    # if left in the folder, so put them on the bench.
+    result.benched = bench_unlisted_tracks(folder, set(remote_names))
 
     return result

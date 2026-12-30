@@ -102,9 +102,13 @@ def _pull_one(folder: Path, card_id: str | None = None, dry_run: bool = False) -
 
     if dry_run:
         _console.print(f"[Dry run] {result.card_id}")
+        for name in result.benched:
+            _console.print(f"  Would move to bench/ (not on the card): {name}", markup=False)
     else:
         icon_msg = f", {result.icons_downloaded} icons" if result.icons_downloaded else ""
         _success(f"{result.card_id}: {result.tracks_downloaded} tracks{icon_msg}")
+        for name in result.benched:
+            _console.print(f"  Moved to bench/ (not on the card): {name}", markup=False)
     for err in result.errors:
         _error(err)
 
