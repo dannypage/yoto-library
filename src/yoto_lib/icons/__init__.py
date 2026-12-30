@@ -186,6 +186,29 @@ def _pick_ai_icon(
     return buf.getvalue(), processed_img, None
 
 
+def _generate_icons_or_empty(descriptions: list[str] | None) -> list[tuple[bytes, Image.Image]]:
+    """AI icon candidates, or [] when generation is unavailable (no RETRODIFFUSION_API_KEY, API down).
+
+    Icons are optional: a track without one still syncs, so a missing key must not fail the sync.
+    """
+    if not descriptions:
+        return []
+    try:
+        return generate_retrodiffusion_icons(descriptions)
+    except (RuntimeError, OSError, httpx.HTTPError) as exc:
+        logger.warning("resolve_icons: icon generation unavailable: %s", exc)
+        return []
+
+
+def _generate_track_icon_or_none(track_title: str) -> bytes | None:
+    """Single-icon fallback generation, or None when generation is unavailable."""
+    try:
+        return generate_track_icon(track_title)
+    except (RuntimeError, OSError, httpx.HTTPError) as exc:
+        logger.warning("resolve_icons: icon generation unavailable: %s", exc)
+        return None
+
+
 def _read_album_description(playlist_path: Path) -> str | None:
     """Read description.txt from a playlist folder, if it exists."""
     desc_path = playlist_path / "description.txt"
@@ -288,16 +311,20 @@ def resolve_icons(
                 yoto_bytes = download_icon(matched_id)
                 album_desc = _read_album_description(playlist.path)
                 descriptions = describe_icons_llm(track_title, album_description=album_desc)
-                batch = generate_retrodiffusion_icons(descriptions) if descriptions else []
+                batch = _generate_icons_or_empty(descriptions)
 
-                icon_bytes_result, _icon_img, yoto_won_id = _pick_ai_icon(
-                    track_title,
-                    batch,
-                    yoto_icon_bytes=yoto_bytes,
-                    yoto_media_id=matched_id,
-                    descriptions=descriptions,
-                    album_description=album_desc,
-                )
+                if batch:
+                    icon_bytes_result, _icon_img, yoto_won_id = _pick_ai_icon(
+                        track_title,
+                        batch,
+                        yoto_icon_bytes=yoto_bytes,
+                        yoto_media_id=matched_id,
+                        descriptions=descriptions,
+                        album_description=album_desc,
+                    )
+                else:
+                    # No AI candidates to compare against: the Yoto catalog match is the best we have.
+                    icon_bytes_result, yoto_won_id = None, matched_id if yoto_bytes else None
 
                 if yoto_won_id:
                     _log(f"Icon {i}/{total}: {title} (compared, chose: yoto)")
@@ -320,7 +347,7 @@ def resolve_icons(
                 _log(f"Icon {i}/{total}: {title} (generating...)")
                 album_desc = _read_album_description(playlist.path)
                 descriptions = describe_icons_llm(track_title, album_description=album_desc)
-                batch = generate_retrodiffusion_icons(descriptions) if descriptions else []
+                batch = _generate_icons_or_empty(descriptions)
 
                 if batch:
                     icon_bytes_result, _icon_img, _ = _pick_ai_icon(
@@ -341,7 +368,7 @@ def resolve_icons(
                 if media_id is None:
                     # Fallback: old single-icon generation
                     logger.debug("resolve_icons[%s]: fallback to single generation", filename)
-                    icon_bytes = generate_track_icon(track_title)
+                    icon_bytes = _generate_track_icon_or_none(track_title)
                     if icon_bytes:
                         apply_icon_to_mka(track_path, icon_bytes)
                         media_id = _upload_icon_bytes(api, icon_bytes)

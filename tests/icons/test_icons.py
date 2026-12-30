@@ -385,6 +385,54 @@ class TestResolveIconsZones:
             len(call_args.args) > 2 and call_args.args[2] is not None
         )
 
+    def _no_key_patches(self, catalog, match, icon_png):
+        return (
+            patch("yoto_lib.icons.mka.get_attachment", side_effect=OSError),
+            patch("yoto_lib.icons.mka.read_tags", return_value={"title": "Dino Fun"}),
+            patch("yoto_lib.icons.get_catalog", return_value=catalog),
+            patch("yoto_lib.icons.match_icon_llm", return_value=match),
+            patch("yoto_lib.icons.download_icon", return_value=icon_png),
+            patch("yoto_lib.icons.describe_icons_llm", return_value=["dinosaur skeleton"]),
+            patch(
+                "yoto_lib.icons.generate_retrodiffusion_icons",
+                side_effect=RuntimeError("RETRODIFFUSION_API_KEY not set"),
+            ),
+            patch("yoto_lib.icons.generate_track_icon", side_effect=RuntimeError("RETRODIFFUSION_API_KEY not set")),
+            patch("yoto_lib.icons.compare_icons_llm"),
+            patch("yoto_lib.icons.apply_icon_to_mka"),
+            patch("yoto_lib.icons._upload_icon_bytes", return_value="uploaded-id"),
+            patch("yoto_lib.icons.set_macos_file_icon"),
+        )
+
+    def test_gray_zone_without_generation_key_uses_yoto_match(self, tmp_path):
+        """No RETRODIFFUSION_API_KEY: fall back to the Yoto catalog match instead of failing."""
+        import contextlib
+
+        playlist = self._make_playlist(tmp_path, ["track.mka"])
+        catalog = [{"mediaId": "yoto-dino", "title": "Dinosaur"}]
+        with contextlib.ExitStack() as stack:
+            for cm in self._no_key_patches(catalog, ("yoto-dino", 0.6), self._make_icon_png()):
+                stack.enter_context(cm)
+            from yoto_lib.icons import resolve_icons
+
+            result = resolve_icons(playlist, MagicMock())
+
+        assert result == {"track.mka": "yoto-dino"}
+
+    def test_low_confidence_without_generation_key_leaves_track_iconless(self, tmp_path):
+        """No RETRODIFFUSION_API_KEY and no good match: the track syncs without an icon."""
+        import contextlib
+
+        playlist = self._make_playlist(tmp_path, ["track.mka", "other.mka"])
+        with contextlib.ExitStack() as stack:
+            for cm in self._no_key_patches([], (None, 0.0), None):
+                stack.enter_context(cm)
+            from yoto_lib.icons import resolve_icons
+
+            result = resolve_icons(playlist, MagicMock())
+
+        assert result == {}
+
 
 class TestResolveIconsLexicalShortcut:
     def _make_playlist(self, tmp_path, track_names):
