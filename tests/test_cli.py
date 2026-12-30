@@ -503,7 +503,7 @@ class TestStatusCommand:
             handle_status(argparse.Namespace(path=folder))
 
     def test_status_shows_new_tracks(self, tmp_path, capsys):
-        """status lists new tracks with + prefix."""
+        """status lists the tracks a first sync would put on a new card."""
         folder = tmp_path / "album"
         folder.mkdir()
         (folder / "new_song.mp3").write_bytes(b"\x00" * 16)

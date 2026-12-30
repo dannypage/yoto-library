@@ -173,8 +173,9 @@ def handle_status(args: argparse.Namespace) -> None:
         raise SystemExit(1)
     playlist = load_playlist(folder)
 
+    from rich.markup import escape
+
     from yoto_cli.progress import _console
-    from yoto_cli.progress import warning as _warning
 
     remote_state = None
     if playlist.card_id:
@@ -185,7 +186,17 @@ def handle_status(args: argparse.Namespace) -> None:
 
             remote_state = _parse_remote_state(remote_content)
         except (httpx.HTTPStatusError, httpx.HTTPError, KeyError, ValueError) as exc:
-            _warning(f"could not fetch remote state: {exc}")
+            # Without the card there is nothing to compare: don't report every track as new.
+            error(f"could not fetch card {playlist.card_id}: {exc}")
+            raise SystemExit(1) from exc
+    else:
+        if playlist.track_files:
+            _console.print("Not on a card yet. [bold]yoto sync[/bold] creates a new card with:")
+            for t in playlist.track_files:
+                _console.print(f"  {escape(t)}")
+        else:
+            _console.print("[dim]Not on a card yet, and no tracks.[/dim]")
+        return
 
     diff = diff_playlists(playlist, remote_state)
 
@@ -193,15 +204,18 @@ def handle_status(args: argparse.Namespace) -> None:
         _console.print("[dim]No changes.[/dim]")
         return
 
-    if diff.new_tracks:
-        for t in diff.new_tracks:
-            _console.print(f"  [green]+[/green] {t}")
-    if diff.removed_tracks:
-        for t in diff.removed_tracks:
-            _console.print(f"  [red]-[/red] {t}")
+    _console.print(f"This folder and card {playlist.card_id} differ:")
+    for t in diff.new_tracks:
+        _console.print(f"  [green]only in folder[/green]  {escape(t)}")
+    for t in diff.removed_tracks:
+        _console.print(f"  [red]only on card[/red]    {escape(t)}")
     if diff.order_changed:
-        _console.print("  [yellow]~[/yellow] track order changed")
+        _console.print("  [yellow]track order differs[/yellow]")
     if diff.cover_changed:
-        _console.print("  [yellow]~[/yellow] cover changed")
+        _console.print("  [yellow]cover differs[/yellow]")
     if diff.metadata_changed:
-        _console.print("  [yellow]~[/yellow] metadata changed")
+        _console.print("  [yellow]description differs[/yellow]")
+    _console.print(
+        "[dim]yoto sync makes the card match this folder; "
+        "yoto pull makes this folder match the card (tracks only in the folder move to bench/).[/dim]"
+    )
