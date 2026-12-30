@@ -89,7 +89,8 @@ def _parse_remote_state(remote_content: dict[str, Any]) -> dict[str, Any]:
 
     cover_url = remote_content.get("metadata", {}).get("cover", {}).get("imageL")
     has_cover = bool(cover_url)
-    description = remote_content.get("description")
+    # Yoto keeps the description under metadata (where sync writes it and pull reads it).
+    description = remote_content.get("metadata", {}).get("description") or remote_content.get("description")
 
     return {
         "tracks": tracks,

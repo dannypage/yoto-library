@@ -83,3 +83,17 @@ class TestStatusLabels:
         text = _status(folder)
         assert "Not on a card yet" in text
         assert "Recording 1.mka" in text
+
+
+class TestDescriptionComparison:
+    def test_description_in_metadata_matches_local(self, folder):
+        (folder / "description.txt").write_text("Beach songs", encoding="utf-8")
+        remote = _remote(["Recording 1", "Keep"])
+        remote["metadata"] = {"description": "Beach songs"}
+        assert _status(folder, remote).strip() == "No changes."
+
+    def test_changed_description_is_reported(self, folder):
+        (folder / "description.txt").write_text("Beach songs", encoding="utf-8")
+        remote = _remote(["Recording 1", "Keep"])
+        remote["metadata"] = {"description": "Edited in the app"}
+        assert "description differs" in _status(folder, remote)
