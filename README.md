@@ -2,7 +2,7 @@
 
 [![CI](https://github.com/steverice/yoto-library/actions/workflows/ci.yml/badge.svg)](https://github.com/steverice/yoto-library/actions/workflows/ci.yml)
 [![PyPI](https://img.shields.io/pypi/v/yoto-library?logo=pypi&logoColor=white)](https://pypi.org/project/yoto-library/)
-[![Python 3.10+](https://img.shields.io/badge/python-3.10+-3776AB?logo=python&logoColor=white)](https://www.python.org)
+[![Python 3.11+](https://img.shields.io/badge/python-3.11+-3776AB?logo=python&logoColor=white)](https://www.python.org)
 [![License: MIT](https://img.shields.io/badge/license-MIT-green)](LICENSE)
 [![Platform: macOS](https://img.shields.io/badge/platform-macOS-lightgrey?logo=apple)](https://github.com)
 [![Built with Claude Code](https://img.shields.io/badge/Built%20with-Claude%20Code-6b48ff?logo=anthropic)](https://claude.ai/code)
@@ -17,7 +17,7 @@ Each playlist is a folder. Audio files live in MKA containers that carry metadat
 
 **Required:**
 
-- Python 3.10+
+- Python 3.11+
 - [FFmpeg](https://ffmpeg.org/) — audio processing, MKA muxing, silence detection
 - [mkvtoolnix](https://mkvtoolnix.download/) — MKA metadata and attachment read/write
 

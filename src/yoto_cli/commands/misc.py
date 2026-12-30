@@ -197,7 +197,7 @@ def handle_export(args: argparse.Namespace) -> None:
             for future in as_completed(futures):
                 try:
                     future.result()
-                except (subprocess.CalledProcessError, OSError) as exc:  # noqa: PERF203
+                except (subprocess.CalledProcessError, OSError) as exc:
                     _pcon(f"  [red]x[/red] Unexpected export error: {exc}")
 
     _success(f"Exported {len(mka_files)} tracks to {output_path}")

@@ -5,6 +5,7 @@ from __future__ import annotations
 import json
 import logging
 import tempfile
+from datetime import UTC
 from pathlib import Path
 from typing import TYPE_CHECKING
 
@@ -240,10 +241,10 @@ def log_icon_feedback(
     chose_yoto: bool = False,
 ) -> None:
     """Log LLM vs user icon choice for tuning analysis."""
-    from datetime import datetime, timezone
+    from datetime import datetime
 
     entry = {
-        "timestamp": datetime.now(timezone.utc).isoformat(),
+        "timestamp": datetime.now(UTC).isoformat(),
         "track_title": track_title,
         "album": album,
         "descriptions": descriptions,

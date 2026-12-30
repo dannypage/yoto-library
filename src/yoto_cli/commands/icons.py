@@ -275,7 +275,7 @@ def handle_reset_icon(args: argparse.Namespace) -> None:
             remove_attachment(path, "icon")
             clear_macos_file_icon(path)
             _success(f"Cleared icon: {path.name}")
-        except (subprocess.CalledProcessError, OSError) as exc:  # noqa: PERF203
+        except (subprocess.CalledProcessError, OSError) as exc:
             _error(f"Error ({path.name}): {exc}")
 
 
@@ -332,7 +332,7 @@ def handle_copy_icon(args: argparse.Namespace) -> None:
                 set_attachment(dest, icon_tmp, "icon", "image/png")
                 set_macos_file_icon(dest, Image.open(io.BytesIO(icon_bytes)))
                 _success(f"Copied icon to {dest.name}")
-            except (subprocess.CalledProcessError, OSError) as exc:  # noqa: PERF203
+            except (subprocess.CalledProcessError, OSError) as exc:
                 _error(f"Error ({dest.name}): {exc}")
     finally:
         icon_tmp.unlink(missing_ok=True)

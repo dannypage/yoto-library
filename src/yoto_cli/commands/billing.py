@@ -9,6 +9,8 @@ from urllib.parse import urlparse
 if TYPE_CHECKING:
     import argparse
 
+from datetime import UTC
+
 from yoto_lib.billing import (
     DASHBOARD_URLS,
     PROVIDER_GROUPS,
@@ -160,7 +162,7 @@ def _print_balances(balances: dict) -> None:
 
 def _print_subscription_usage(usage: dict) -> None:
     """Print the Subscription section."""
-    from datetime import datetime, timezone
+    from datetime import datetime
 
     from rich.table import Table
 
@@ -189,7 +191,7 @@ def _print_subscription_usage(usage: dict) -> None:
         if resets_at:
             try:
                 reset_dt = datetime.fromisoformat(resets_at)
-                now = datetime.now(timezone.utc)
+                now = datetime.now(UTC)
                 delta = reset_dt - now
                 if delta.total_seconds() > 0:
                     hours = int(delta.total_seconds() // 3600)

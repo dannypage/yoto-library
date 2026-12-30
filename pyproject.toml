@@ -8,7 +8,7 @@ version = "0.4.0"
 description = "Manage Yoto CYO playlists as folders on disk"
 readme = "README.md"
 license = "MIT"
-requires-python = ">=3.10"
+requires-python = ">=3.11"
 authors = [
     { name = "Steve Rice" },
 ]
@@ -18,10 +18,11 @@ classifiers = [
     "Intended Audience :: End Users/Desktop",
     "License :: OSI Approved :: MIT License",
     "Operating System :: MacOS",
-    "Programming Language :: Python :: 3.10",
+    "Operating System :: POSIX :: Linux",
     "Programming Language :: Python :: 3.11",
     "Programming Language :: Python :: 3.12",
     "Programming Language :: Python :: 3.13",
+    "Programming Language :: Python :: 3.14",
     "Topic :: Multimedia :: Sound/Audio",
 ]
 dependencies = [
@@ -75,7 +76,7 @@ markers = [
 ]
 
 [tool.ruff]
-target-version = "py310"
+target-version = "py311"
 line-length = 120
 
 [tool.ruff.lint]
@@ -136,7 +137,7 @@ known-first-party = ["yoto_lib", "yoto_cli"]
 unused-ignore-comment = "ignore"
 
 [tool.ty.environment]
-python-version = "3.10"
+python-version = "3.11"
 root = ["src"]
 
 [tool.commitizen]

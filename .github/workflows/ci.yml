@@ -45,11 +45,11 @@ jobs:
     runs-on: ubuntu-latest
     strategy:
       matrix:
-        python-version: ["3.10", "3.13"]
+        python-version: ["3.11", "3.14"]
         include:
-          - python-version: "3.11"
-            main-only: true
           - python-version: "3.12"
+            main-only: true
+          - python-version: "3.13"
             main-only: true
       fail-fast: false
     steps:
