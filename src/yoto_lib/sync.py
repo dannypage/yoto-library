@@ -222,7 +222,12 @@ def sync_playlist(
     # 5. Generate cover if missing
     if not playlist.has_cover:
         _log("Generating cover image...")
-    generate_cover_if_missing(playlist, log=_log, ignore_album_art=ignore_album_art)
+    try:
+        generate_cover_if_missing(playlist, log=_log, ignore_album_art=ignore_album_art)
+    except (ValueError, RuntimeError, OSError, httpx.HTTPError) as exc:
+        # Cover art is optional (and needs paid AI keys); never let it block the audio sync.
+        logger.warning("sync: cover generation failed, syncing without a new cover: %s", exc)
+        _log(f"Cover generation skipped: {exc}")
 
     # Reload has_cover after potential generation
     playlist.has_cover = playlist.cover_path.exists()

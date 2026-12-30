@@ -45,6 +45,31 @@ class TestSyncPlaylist:
         assert card_id_file.exists()
         assert card_id_file.read_text(encoding="utf-8") == "NEW-001"
 
+    def test_sync_continues_when_cover_generation_fails(self, tmp_path):
+        """No OPENAI_API_KEY (or any cover failure) must not block the audio sync."""
+        folder = _make_audio_folder(tmp_path, ["track01.mp3"])
+
+        mock_api = MagicMock()
+        mock_api.get_content.side_effect = Exception("no remote card yet")
+        mock_api.upload_and_transcode.return_value = {"transcodedSha256": "abc123"}
+        mock_api.create_or_update_content.return_value = {"cardId": "NEW-002"}
+        logged = []
+
+        with (
+            patch("yoto_lib.sync.YotoAPI", return_value=mock_api),
+            patch(
+                "yoto_lib.sync.generate_cover_if_missing",
+                side_effect=ValueError("adding a cover title requires OPENAI_API_KEY"),
+            ),
+            patch("yoto_lib.sync.resolve_icons", return_value={}),
+        ):
+            result = sync_playlist(folder, log=logged.append)
+
+        assert result.card_id == "NEW-002"
+        assert result.tracks_uploaded == 1
+        assert not result.cover_uploaded
+        assert any("OPENAI_API_KEY" in line for line in logged)
+
     # ── test_sync_existing_playlist_no_changes ────────────────────────────────
 
     def test_sync_existing_playlist_no_changes(self, tmp_path):

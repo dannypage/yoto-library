@@ -48,7 +48,7 @@ sudo apt install ffmpeg mkvtoolnix
 uv tool install yt-dlp        # apt's yt-dlp is usually too old for YouTube
 ```
 
-The AI features (icons, covers, descriptions, title cleanup) are optional. Without their keys or the `claude` CLI, sync still uploads audio and updates the card.
+The AI features (icons, covers, descriptions, title cleanup) are optional in this fork: if cover generation fails (for example, no `OPENAI_API_KEY`), sync warns and still uploads the audio and updates the card. Put a `cover.png` in the folder to skip generation entirely.
 
 ## Installation
 
