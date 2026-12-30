@@ -241,3 +241,19 @@ class TestBsdiffNotAvailable:
         extracted = extract_audio(mka_path, export_dir)
         assert extracted.exists()
         assert extracted.stat().st_size > 0
+
+
+class TestWrapAwkwardNames:
+    """Titles become filenames; ffmpeg must not read their characters as syntax."""
+
+    @pytest.mark.parametrize("stem", ["Do You Wanna Dance?", "Intro: Part 1", "100% #1 Hit"])
+    def test_wrap_title_like_names(self, tmp_path, sample_mp3, stem):
+        source = tmp_path / f".{stem}.raw"
+        source.write_bytes(sample_mp3.read_bytes())
+        output = tmp_path / f"{stem}.mka"
+
+        wrap_in_mka(source, output)
+
+        assert output.stat().st_size > 0
+        assert source.exists()
+        assert not list(tmp_path.glob(".yoto-wrap-*"))

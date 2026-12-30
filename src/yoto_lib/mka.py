@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import json
 import logging
+import os
 import shutil
 import subprocess
 import tempfile
@@ -63,10 +64,26 @@ def _run(cmd: list[str], check: bool = True) -> subprocess.CompletedProcess[str]
 
 
 def wrap_in_mka(source: Path, output: Path) -> None:
-    """Wrap any audio file in an MKA container without re-encoding."""
-    if not Path(source).exists():
+    """Wrap any audio file in an MKA container without re-encoding.
+
+    ffmpeg runs on plain temp names, then the result is renamed into place: track
+    titles become filenames, and ffmpeg reads some of their characters as syntax.
+    With ffmpeg 6.1 (Ubuntu 24.04), "Do You Wanna Dance?.raw" probes as rawvideo and
+    fails, and a name like "Intro: Part 1" would read as a protocol prefix.
+    """
+    source = Path(source)
+    output = Path(output)
+    if not source.exists():
         raise FileNotFoundError(f"Source file not found: {source}")
-    _run(["ffmpeg", "-y", "-i", str(source), "-map", "0", "-c", "copy", str(output)])
+    with tempfile.TemporaryDirectory(prefix=".yoto-wrap-", dir=output.parent) as tmpdir:
+        safe_source = Path(tmpdir) / f"source{source.suffix}"
+        try:
+            os.link(source, safe_source)
+        except OSError:
+            shutil.copyfile(source, safe_source)
+        safe_output = Path(tmpdir) / "output.mka"
+        _run(["ffmpeg", "-y", "-i", str(safe_source), "-map", "0", "-c", "copy", str(safe_output)])
+        safe_output.replace(output)
 
 
 # Codec → (file extension, ffmpeg muxer format)
