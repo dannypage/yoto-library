@@ -192,7 +192,14 @@ yoto pull --dry-run           # preview changes (lists tracks that would go to b
 
 ### `yoto status [path]`
 
-Show the diff between local and remote state for a playlist.
+Compare the folder with its card, live, without changing either. Each difference says which side it's on:
+
+```
+This folder and card abc12 differ:
+  only in folder  Recording 1.mka      # e.g. deleted in the Yoto app; sync re-adds it, pull benches it
+  only on card    New Song             # e.g. added in the Yoto app; pull downloads it, sync removes it
+  track order differs
+```
 
 ### `yoto list`
 
