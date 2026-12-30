@@ -13,6 +13,8 @@ from pathlib import Path
 from typing import TYPE_CHECKING
 
 if TYPE_CHECKING:
+    from collections.abc import Callable
+
     from rich.progress import TaskID
 
 from yoto_cli.main import _print_cost_summary
@@ -58,45 +60,11 @@ def handle_download(args: argparse.Namespace) -> None:
         webloc_files = None
 
     webloc_count = len(webloc_files) if webloc_files is not None else len(list(folder.glob("*.webloc")))
-    if sys.stderr.isatty() and webloc_count > 0:
-        from yoto_cli.progress import make_progress
-
-        with make_progress() as progress:
-            task = progress.add_task(folder.name, total=webloc_count, status="")
-            inner_tasks: dict[str, TaskID] = {}
-
-            def on_track_start(name: str) -> None:
-                inner_task = progress.add_task(name, total=100, status="")
-                inner_tasks[name] = inner_task
-
-            def on_download_progress(name: str, pct: float, downloaded: int, total: int | None, speed: str) -> None:
-                inner_task = inner_tasks.get(name)
-                if inner_task is not None:
-                    status = speed if speed else ""
-                    progress.update(inner_task, completed=pct, status=status)
-
-            def on_track(name: str) -> None:
-                progress.update(task, advance=1, status=name)
-                inner_task = inner_tasks.pop(name.split(".mka")[0].split("/")[-1] if ".mka" in name else name, None)
-                # Also try by stem (mka name != webloc stem)
-                if inner_task is None:
-                    for key, tid in list(inner_tasks.items()):
-                        inner_tasks.pop(key)
-                        inner_task = tid
-                        break
-                if inner_task is not None:
-                    progress.remove_task(inner_task)
-
-            created = resolve_weblocs(
-                folder,
-                trim=trim,
-                on_track_done=on_track,
-                on_track_start=on_track_start,
-                on_download_progress=on_download_progress,
-                webloc_files=webloc_files,
-            )
-    else:
-        created = resolve_weblocs(folder, trim=trim, webloc_files=webloc_files)
+    created = _with_download_progress(
+        folder.name,
+        webloc_count,
+        lambda **callbacks: resolve_weblocs(folder, trim=trim, webloc_files=webloc_files, **callbacks),
+    )
 
     from yoto_cli.progress import _console
     from yoto_cli.progress import success as _success
@@ -108,6 +76,113 @@ def handle_download(args: argparse.Namespace) -> None:
     for mka_path in created:
         _success(f"Downloaded: {mka_path.name}")
     _success(f"Downloaded {len(created)} tracks.")
+
+
+def _with_download_progress(label: str, count: int, run: Callable[..., list[Path]]) -> list[Path]:
+    """Call `run(**callbacks)` under a progress display (one bar per download) when stderr is a TTY."""
+    if not (sys.stderr.isatty() and count > 0):
+        return run()
+
+    from yoto_cli.progress import make_progress
+
+    with make_progress() as progress:
+        task = progress.add_task(label, total=count, status="")
+        inner_tasks: dict[str, TaskID] = {}
+
+        def on_track_start(name: str) -> None:
+            inner_task = progress.add_task(name, total=100, status="")
+            inner_tasks[name] = inner_task
+
+        def on_download_progress(name: str, pct: float, downloaded: int, total: int | None, speed: str) -> None:
+            inner_task = inner_tasks.get(name)
+            if inner_task is not None:
+                status = speed if speed else ""
+                progress.update(inner_task, completed=pct, status=status)
+
+        def on_track(name: str) -> None:
+            progress.update(task, advance=1, status=name)
+            inner_task = inner_tasks.pop(name.split(".mka")[0].split("/")[-1] if ".mka" in name else name, None)
+            # Also try by stem (mka name != webloc stem)
+            if inner_task is None:
+                for key, tid in list(inner_tasks.items()):
+                    inner_tasks.pop(key)
+                    inner_task = tid
+                    break
+            if inner_task is not None:
+                progress.remove_task(inner_task)
+
+        return run(on_track_done=on_track, on_track_start=on_track_start, on_download_progress=on_download_progress)
+
+
+def add_add_command(subparsers: argparse._SubParsersAction) -> None:
+    sub = subparsers.add_parser(
+        "add",
+        help="download YouTube URLs as tracks at the end of a playlist (optionally syncing the card)",
+        description=(
+            "Download each URL's audio with yt-dlp, trim leading and trailing silence, wrap it in MKA, and "
+            "append it to playlist.jsonl. The folder is created if missing. A URL that fails to download "
+            "stays as a .webloc file, which the next `yoto sync` or `yoto download` retries."
+        ),
+    )
+    sub.add_argument("path", type=Path, help="playlist folder")
+    sub.add_argument("urls", nargs="+", metavar="url", help="YouTube video URL(s)")
+    sub.add_argument("--no-trim", action="store_true", help="skip silence trimming")
+    sub.add_argument(
+        "--mp3",
+        action="store_true",
+        help="convert to MP3 before wrapping (default keeps YouTube's original Opus/AAC, which Yoto transcodes anyway)",
+    )
+    sub.add_argument("--sync", action="store_true", help="run `yoto sync` on the playlist afterwards")
+    sub.set_defaults(func=handle_add)
+
+
+def handle_add(args: argparse.Namespace) -> None:
+    """Download URLs into a playlist and optionally sync it."""
+    from yoto_cli.progress import error as _error
+    from yoto_cli.progress import success as _success
+    from yoto_cli.progress import warning as _warning
+    from yoto_lib.track_sources import add_urls, unsupported_urls
+
+    logger.debug("command: add path=%s urls=%s mp3=%s sync=%s", args.path, args.urls, args.mp3, args.sync)
+    folder: Path = args.path
+    bad = unsupported_urls(args.urls)
+    if bad:
+        _error(f"Not a supported (YouTube) URL: {', '.join(bad)}")
+        raise SystemExit(1)
+
+    created = _with_download_progress(
+        folder.name,
+        len(args.urls),
+        lambda **callbacks: add_urls(
+            folder,
+            args.urls,
+            trim=not args.no_trim,
+            audio_format="mp3" if args.mp3 else None,
+            **callbacks,
+        ),
+    )
+
+    for mka_path in created:
+        _success(f"Added: {mka_path.name}")
+    failed = len(args.urls) - len(created)
+    if failed:
+        _warning(f"{failed} of {len(args.urls)} downloads failed; their .webloc files are left in {folder} to retry.")
+    if not created:
+        raise SystemExit(1)
+
+    if args.sync:
+        from yoto_cli.commands.sync import handle_sync
+
+        handle_sync(
+            argparse.Namespace(
+                path=folder,
+                dry_run=False,
+                no_trim=args.no_trim,
+                ignore_album_art=False,
+                force_cover=False,
+                print_cover_flag=False,
+            )
+        )
 
 
 # TODO: The import command contains ~100 lines of orchestration logic

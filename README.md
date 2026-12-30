@@ -218,6 +218,18 @@ yoto download                 # process .webloc files in current directory
 yoto download --no-trim       # skip silence trimming
 ```
 
+### `yoto add <playlist> <url>...`
+
+Download YouTube videos' audio straight into a playlist: yt-dlp, silence trim, MKA wrap, then append to the end of `playlist.jsonl` in the order given. The folder is created if missing. A URL that fails to download stays behind as a `.webloc`, which the next `sync` or `download` retries.
+
+```
+yoto add "Bedtime Songs" https://www.youtube.com/watch?v=...           # add one track
+yoto add "Bedtime Songs" https://youtu.be/... https://youtu.be/... --sync   # add two, then sync the card
+yoto add "Bedtime Songs" https://youtu.be/... --mp3                    # store MP3 instead of the original Opus/AAC
+```
+
+`--mp3` re-encodes, so it is only worth it if you want MP3s on disk (e.g. for `yoto export`); Yoto transcodes whatever it receives.
+
 ### `yoto export <playlist>`
 
 Export MKA tracks back to their original audio format. If a `source.patch` attachment exists, the export is byte-perfect via bspatch.

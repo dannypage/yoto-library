@@ -67,7 +67,7 @@ def build_parser() -> argparse.ArgumentParser:
     from yoto_cli.commands.billing import add_providers_command
     from yoto_cli.commands.cover import add_cover_command, add_print_command
     from yoto_cli.commands.icons import add_copy_icon_command, add_reset_icon_command, add_select_icon_command
-    from yoto_cli.commands.import_cmd import add_download_command, add_import_command
+    from yoto_cli.commands.import_cmd import add_add_command, add_download_command, add_import_command
     from yoto_cli.commands.lyrics import add_lyrics_command
     from yoto_cli.commands.misc import (
         add_auth_command,
@@ -89,6 +89,7 @@ def build_parser() -> argparse.ArgumentParser:
     add_status_command(subparsers)
     add_sync_command(subparsers)
     add_download_command(subparsers)
+    add_add_command(subparsers)
     add_import_command(subparsers)
     add_pull_command(subparsers)
     add_cover_command(subparsers)

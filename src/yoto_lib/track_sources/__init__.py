@@ -1,4 +1,4 @@
-"""Source providers — resolve .webloc URLs into audio files."""
+"""Source providers — resolve .webloc URLs (or URLs given directly) into audio files."""
 
 from __future__ import annotations
 
@@ -63,6 +63,11 @@ def parse_webloc(path: Path) -> str | None:
         return None
 
 
+def write_webloc(path: Path, url: str) -> None:
+    """Write a .webloc plist holding `url` (readable by macOS Finder and by `parse_webloc`)."""
+    path.write_bytes(plistlib.dumps({"URL": url}))
+
+
 def _get_providers() -> list[Any]:
     """Return all registered source providers."""
     from yoto_lib.track_sources.youtube import YouTubeProvider
@@ -90,6 +95,7 @@ def _resolve_one_webloc(
     providers: list[Any],
     on_track_start: Callable[[str], None] | None,
     on_download_progress: Callable[[str, float, int, int | None, str], None] | None,
+    audio_format: str | None = None,
 ) -> Path | None:
     """Resolve a single .webloc file. Returns the created .mka path, or None on failure."""
     url = parse_webloc(webloc)
@@ -120,11 +126,10 @@ def _resolve_one_webloc(
 
     # Download
     try:
-        audio_path, metadata = provider.download(
-            url,
-            playlist_dir,
-            on_progress=_on_dl_progress if on_download_progress else None,
-        )
+        download_kwargs: dict[str, Any] = {"on_progress": _on_dl_progress if on_download_progress else None}
+        if audio_format is not None:
+            download_kwargs["audio_format"] = audio_format
+        audio_path, metadata = provider.download(url, playlist_dir, **download_kwargs)
         if trim:
             audio_path = trim_audio(audio_path)
         logger.debug("resolve_weblocs: downloaded %s -> %s", webloc.name, audio_path.name)
@@ -164,6 +169,7 @@ def resolve_weblocs(
     on_track_start: Callable[[str], None] | None = None,
     on_download_progress: Callable[[str, float, int, int | None, str], None] | None = None,
     webloc_files: list[Path] | None = None,
+    audio_format: str | None = None,
 ) -> list[Path]:
     """Resolve .webloc files in a playlist directory into .mka tracks.
 
@@ -182,6 +188,7 @@ def resolve_weblocs(
         on_download_progress: Called with (name, pct, downloaded, total, speed) during download.
         on_track_done: Called with the mka filename when a track is fully resolved.
         webloc_files: Specific .webloc files to resolve. If None, globs playlist_dir.
+        audio_format: Convert downloads to this codec (e.g. "mp3"). None keeps the source's best audio.
     """
     weblocs = sorted(webloc_files) if webloc_files is not None else sorted(playlist_dir.glob("*.webloc"))
     if not weblocs:
@@ -204,6 +211,7 @@ def resolve_weblocs(
                 providers,
                 on_track_start,
                 on_download_progress,
+                audio_format,
             )
             future_to_index[future] = idx
 
@@ -220,3 +228,59 @@ def resolve_weblocs(
 
     # Return in original order, skipping failures
     return [p for i in range(len(weblocs)) if (p := results_by_index.get(i)) is not None]
+
+
+def unsupported_urls(urls: list[str]) -> list[str]:
+    """Return the URLs no provider can download."""
+    providers = _get_providers()
+    return [url for url in urls if not any(p.can_handle(url) for p in providers)]
+
+
+def add_urls(
+    playlist_dir: Path,
+    urls: list[str],
+    trim: bool = True,
+    audio_format: str | None = None,
+    on_track_done: Callable[[str], None] | None = None,
+    on_track_start: Callable[[str], None] | None = None,
+    on_download_progress: Callable[[str, float, int, int | None, str], None] | None = None,
+) -> list[Path]:
+    """Download each URL into `playlist_dir` as an .mka track and append it to playlist.jsonl.
+
+    Each URL is first written as a .webloc, then resolved through the same path as
+    `yoto download`, so a failed download leaves its .webloc behind and the next
+    `yoto sync` or `yoto download` retries it. New tracks go to the end of
+    playlist.jsonl in the order given. Returns the created .mka paths.
+
+    Raises ValueError, before writing anything, if no provider handles a URL.
+    """
+    from yoto_lib.playlist import read_jsonl, write_jsonl
+
+    bad = unsupported_urls(urls)
+    if bad:
+        raise ValueError(f"No source provider for: {', '.join(bad)}")
+
+    playlist_dir.mkdir(parents=True, exist_ok=True)
+    weblocs: list[Path] = []
+    for n, url in enumerate(urls, 1):
+        webloc = _unique_path(playlist_dir, f"added-{n:02d}", ".webloc")
+        write_webloc(webloc, url)
+        weblocs.append(webloc)
+
+    created = resolve_weblocs(
+        playlist_dir,
+        trim=trim,
+        on_track_done=on_track_done,
+        on_track_start=on_track_start,
+        on_download_progress=on_download_progress,
+        webloc_files=weblocs,
+        audio_format=audio_format,
+    )
+
+    jsonl_path = playlist_dir / "playlist.jsonl"
+    listed = read_jsonl(jsonl_path) if jsonl_path.exists() else []
+    listed_set = set(listed)
+    listed.extend(p.name for p in created if p.name not in listed_set)
+    write_jsonl(jsonl_path, listed)
+    logger.debug("add_urls: %d of %d URLs added to %s", len(created), len(urls), playlist_dir)
+    return created

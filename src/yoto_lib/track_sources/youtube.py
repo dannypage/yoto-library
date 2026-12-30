@@ -68,6 +68,7 @@ class YouTubeProvider:
         url: str,
         output_dir: Path,
         on_progress: Callable[[float, int, int | None, str], None] | None = None,
+        audio_format: str | None = None,
     ) -> tuple[Path, dict[str, str]]:
         """Download audio from a YouTube URL via yt-dlp.
 
@@ -77,6 +78,8 @@ class YouTubeProvider:
         Args:
             on_progress: Optional callback invoked for each progress update.
                 Called with (pct, downloaded_bytes, total_bytes_or_None, speed_str).
+            audio_format: Have yt-dlp convert to this codec (e.g. "mp3"). None keeps
+                the best audio stream as published (usually Opus or AAC).
         """
         logger.debug("youtube: downloading %s", url)
         # Fetch video metadata
@@ -102,6 +105,7 @@ class YouTubeProvider:
         dl_cmd = [
             "yt-dlp",
             "-x",
+            *(["--audio-format", audio_format] if audio_format else []),
             "--audio-quality",
             "0",
             "--newline",
